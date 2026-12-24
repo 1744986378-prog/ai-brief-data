@@ -1,13 +1,13 @@
 [
   {
     "date": "2026-12-24",
-    "generatedAt": "2026-12-24 20:26",
-    "count": 8,
+    "generatedAt": "2026-12-24 20:49",
+    "count": 9,
     "stats": {
       "intlCount": 5,
-      "cnCount": 3,
+      "cnCount": 4,
       "sourcesScanned": 23,
-      "candidatesFound": 168
+      "candidatesFound": 128
     }
   }
 ]

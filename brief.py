@@ -407,16 +407,159 @@ def build_artifact(params):
             "stats": {"intlCount": sum(1 for i in items if i["region"] == "intl"), "cnCount": sum(1 for i in items if i["region"] == "cn"), "sourcesScanned": 23, "candidatesFound": len(all_raw)}}
 
 
+def extract_article_text(url):
+    try:
+        raw = fetch_bytes(url, timeout=10, max_bytes=2_000_000).decode("utf-8", "ignore")
+        raw = re.sub(r"(?is)<(script|style|nav|footer|header|aside|noscript)\b.*?>.*?</\1>", " ", raw)
+        paras = re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", raw)
+        clean = []
+        total = 0
+        for p in paras:
+            t = clean_html_text(p)
+            if len(t) >= 45 and t not in clean:
+                clean.append(t)
+                total += len(t)
+                if total > 3200:
+                    break
+        out = "\n".join(clean)
+        return out[:3500] if len(out) >= 200 else ""
+    except Exception:
+        return ""
+
+
+def call_llm_batch(base_url, api_key, model, batch, region_label):
+    payload_items = []
+    for it in batch:
+        body_text = it.get("fullText") or it.get("summary") or it["title"]
+        payload_items.append({"originalTitle": it["title"], "source": it["sourceName"], "articleText": body_text[:3200]})
+    sys_prompt = (
+        "你是一位资深中文科技编辑，写给懂技术的读者看。下面是你已经读完原文的新闻素材，请用你自己的话、像给人讲故事一样重新讲清楚。"
+        "硬性要求：1) 所有字段一律用自然中文撰写（专业名词和型号如 GPT-6.3、JSON、API 可保留英文，国内新闻严禁整段英文）；"
+        "2) 严禁套用模板句式，每条开头和表达风格都要有变化；3) 必须写出原文里的具体数字、机制或细节，不能只复述标题；"
+        "4) 严格返回 JSON 数组，顺序和输入一致，不要任何多余文字或代码围栏。每条字段为："
+        "title（有信息量的中文新闻标题，20-32字）、topicTag（2-5字标签）、summary（速览摘要：1-2句大白话讲清核心事实，50-90字，单独看就能明白）、"
+        "detail（详细讲述：2段文字用\n\n分隔，共200-350字，讲清来龙去脉和关键细节数据）、whyImportant（为什么重要：2-3句针对开发者或行业的具体判断，80-160字，禁用通用套话）。"
+    )
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": f"以下是{region_label}候选新闻，请逐条精读改写：\n" + json.dumps(payload_items, ensure_ascii=False)}
+        ],
+        "temperature": 0.6
+    }
+    url = base_url.rstrip("/") + "/chat/completions"
+    req = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), headers={
+        "Content-Type": "application/json; charset=utf-8", "Authorization": "Bearer " + api_key, "User-Agent": UA
+    })
+    with urllib.request.urlopen(req, timeout=150) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    txt = data["choices"][0]["message"]["content"].strip()
+    txt = re.sub(r"^```(?:json)?\s*", "", txt)
+    txt = re.sub(r"\s*```$", "", txt)
+    arr = json.loads(txt)
+    out = []
+    for idx, c in enumerate(batch):
+        j = arr[idx] if idx < len(arr) and isinstance(arr[idx], dict) else {}
+        published = c["published"].astimezone(TZ).strftime("%m-%d %H:%M") if isinstance(c.get("published"), dt.datetime) else ""
+        out.append({
+            "id": hashlib.md5((c["sourceUrl"] + c["title"]).encode("utf-8")).hexdigest()[:12],
+            "region": c["region"],
+            "title": j.get("title") or c["title"],
+            "originalTitle": c["title"] if c["title"] != j.get("title") else "",
+            "topicTag": j.get("topicTag") or c.get("topicTag", "前沿"),
+            "summary": j.get("summary") or c.get("summary") or c["title"],
+            "detail": j.get("detail") or c.get("summary") or c["title"],
+            "whyImportant": j.get("whyImportant") or c.get("whyImportant", ""),
+            "sourceName": c["sourceName"],
+            "sourceUrl": c["sourceUrl"],
+            "publishedAt": published,
+            "relatedSources": c.get("relatedSources", [])[:2]
+        })
+    return out
+
+
+def llm_deep_read(artifact, llm_cfg):
+    api_key = os.environ.get("LLM_API_KEY", "").strip()
+    if not api_key:
+        return None, "rss"
+    base_url = llm_cfg.get("llmBaseUrl", "https://api.moonshot.cn/v1")
+    model = llm_cfg.get("llmModel", "moonshot-v1-8k")
+    chosen = artifact["items"]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        texts = list(pool.map(lambda c: extract_article_text(c["sourceUrl"]), chosen))
+    for c, t in zip(chosen, texts):
+        c["fullText"] = t
+    # 重建 published 字段（build_artifact 的 items 已转成 publishedAt 字符串，这里兼容处理）
+    for c in chosen:
+        if "published" not in c:
+            c["published"] = now_utc_or_none()
+    intl = [c for c in chosen if c["region"] == "intl"]
+    cn = [c for c in chosen if c["region"] == "cn"]
+    result = []
+    if intl:
+        result.extend(call_llm_batch(base_url, api_key, model, intl, "国外前沿"))
+    if cn:
+        result.extend(call_llm_batch(base_url, api_key, model, cn, "国内进展"))
+    return result, "llm"
+
+
+def now_utc_or_none():
+    return None
+
+
 def main():
     import pathlib as _pl
     now = dt.datetime.now(TZ)
     date_str = now.strftime("%Y-%m-%d")
     generated_at = now.strftime("%Y-%m-%d %H:%M")
-    cfg = {"intlCount": 5, "cnCount": 3, "hoursWindow": 72}
-    artifact = build_artifact(cfg)
-    artifact["generatedAt"] = generated_at
-    artifact["timezone"] = "UTC+8"
-    payload = json.dumps(artifact, ensure_ascii=False, indent=2)
+    cfg_p = _pl.Path("config.json")
+    llm_cfg = json.loads(cfg_p.read_text(encoding="utf-8")) if cfg_p.exists() else {}
+    intl_c = int(llm_cfg.get("intlCount", 5))
+    cn_c = int(llm_cfg.get("cnCount", 4))
+    artifact = build_artifact({"intlCount": intl_c, "cnCount": cn_c, "hoursWindow": int(llm_cfg.get("hoursWindow", 72))})
+    mode = "rss"
+    items_out = []
+    try:
+        api_key = os.environ.get("LLM_API_KEY", "").strip()
+        if api_key:
+            chosen = artifact["items"]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                texts = list(pool.map(lambda c: extract_article_text(c["sourceUrl"]), chosen))
+            for c, t in zip(chosen, texts):
+                c["fullText"] = t
+            intl = [c for c in chosen if c["region"] == "intl"]
+            cn = [c for c in chosen if c["region"] == "cn"]
+            base_url = llm_cfg.get("llmBaseUrl", "https://api.moonshot.cn/v1")
+            model = llm_cfg.get("llmModel", "moonshot-v1-8k")
+            items_out = []
+            if intl:
+                items_out.extend(call_llm_batch(base_url, api_key, model, intl, "国外前沿"))
+            if cn:
+                items_out.extend(call_llm_batch(base_url, api_key, model, cn, "国内进展"))
+            mode = "llm"
+    except Exception as e:
+        print("LLM deep read failed, fallback to RSS:", e)
+        items_out = []
+        mode = "rss"
+
+    if not items_out:
+        for it in artifact["items"]:
+            items_out.append({
+                "id": hashlib.md5((it["sourceUrl"] + it["title"]).encode("utf-8")).hexdigest()[:12],
+                "region": it["region"], "title": it["title"], "originalTitle": "",
+                "topicTag": it["topicTag"], "summary": it["summary"], "detail": it["summary"],
+                "whyImportant": it["whyImportant"], "sourceName": it["sourceName"],
+                "sourceUrl": it["sourceUrl"], "publishedAt": it.get("publishedAt", ""), "relatedSources": it.get("relatedSources", [])[:2]
+            })
+    editor_note = "AI 精读版 · 已读原文全文后撰写" if mode == "llm" else "基础简版（未配置模型 LLM_API_KEY）"
+
+    out_doc = {
+        "date": date_str, "generatedAt": generated_at, "timezone": "UTC+8", "mode": mode, "editorNote": editor_note,
+        "stats": {"intlCount": sum(1 for i in items_out if i["region"] == "intl"), "cnCount": sum(1 for i in items_out if i["region"] == "cn"), "sourcesScanned": 23, "candidatesFound": artifact["stats"]["candidatesFound"]},
+        "items": items_out
+    }
+    payload = json.dumps(out_doc, ensure_ascii=False, indent=2)
     data_dir = _pl.Path("data")
     (data_dir / "archive").mkdir(parents=True, exist_ok=True)
     (data_dir / "latest.json").write_text(payload, encoding="utf-8")
@@ -424,10 +567,10 @@ def main():
     hist_file = data_dir / "history.json"
     hist = json.loads(hist_file.read_text(encoding="utf-8")) if hist_file.exists() else []
     hist = [h for h in hist if h.get("date") != date_str]
-    hist.insert(0, {"date": date_str, "generatedAt": generated_at, "count": len(artifact["items"]), "stats": artifact["stats"]})
+    hist.insert(0, {"date": date_str, "generatedAt": generated_at, "count": len(items_out), "stats": out_doc["stats"]})
     hist = hist[:60]
     hist_file.write_text(json.dumps(hist, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("Published items:", len(artifact["items"]), "stats:", artifact["stats"])
+    print("Published mode=", mode, "items=", len(items_out))
 
 
 if __name__ == "__main__":

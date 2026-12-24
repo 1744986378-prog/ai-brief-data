@@ -1,0 +1,7 @@
+{
+  "intlCount": 5,
+  "cnCount": 4,
+  "hoursWindow": 72,
+  "llmBaseUrl": "https://api.moonshot.cn/v1",
+  "llmModel": "moonshot-v1-8k"
+}

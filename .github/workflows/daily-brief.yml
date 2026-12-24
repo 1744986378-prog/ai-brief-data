@@ -17,6 +17,7 @@ jobs:
       - name: Fetch AI brief and write JSON
         env:
           TZ: Asia/Shanghai
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
         run: python3 brief.py
       - name: Commit data
         run: |

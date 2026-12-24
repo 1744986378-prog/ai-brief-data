@@ -469,6 +469,8 @@ def call_llm_batch(base_url, api_key, model, batch, region_label):
     })
     with urllib.request.urlopen(req, timeout=150) as resp:
         data = json.loads(resp.read().decode("utf-8"))
+    u = data.get("usage") or {}
+    usage_rec = {"prompt": int(u.get("prompt_tokens") or 0), "completion": int(u.get("completion_tokens") or 0), "total": int(u.get("total_tokens") or 0), "cacheHit": int(u.get("prompt_cache_hit_tokens") or 0), "cacheMiss": int(u.get("prompt_cache_miss_tokens") or 0)}
     txt = data["choices"][0]["message"]["content"].strip()
     lb = txt.find("[")
     rb = txt.rfind("]")
@@ -536,6 +538,7 @@ def main():
     cn_c = int(llm_cfg.get("cnCount", 4))
     artifact = build_artifact({"intlCount": intl_c, "cnCount": cn_c, "hoursWindow": int(llm_cfg.get("hoursWindow", 72))})
     mode = "rss"
+    token_stats = None
     items_out = []
     try:
         api_key = os.environ.get("LLM_API_KEY", "").strip()
@@ -547,13 +550,43 @@ def main():
                 c["fullText"] = t
             intl = [c for c in chosen if c["region"] == "intl"]
             cn = [c for c in chosen if c["region"] == "cn"]
-            base_url = llm_cfg.get("llmBaseUrl", "https://api.moonshot.cn/v1")
-            model = llm_cfg.get("llmModel", "moonshot-v1-8k")
+            base_url = llm_cfg.get("llmBaseUrl", "https://api.deepseek.com")
+            model = llm_cfg.get("llmModel", "deepseek-flash")
+            bal_before = get_balance_cny(api_key)
             items_out = []
+            usage_sum = {"prompt": 0, "completion": 0, "total": 0, "cacheHit": 0, "cacheMiss": 0}
             if intl:
-                items_out.extend(call_llm_batch(base_url, api_key, model, intl, "国外前沿"))
+                o1, u1 = call_llm_batch(base_url, api_key, model, intl, "国外前沿")
+                items_out.extend(o1)
+                for k in usage_sum:
+                    usage_sum[k] += u1.get(k, 0)
             if cn:
-                items_out.extend(call_llm_batch(base_url, api_key, model, cn, "国内进展"))
+                o2, u2 = call_llm_batch(base_url, api_key, model, cn, "国内进展")
+                items_out.extend(o2)
+                for k in usage_sum:
+                    usage_sum[k] += u2.get(k, 0)
+            bal_after = get_balance_cny(api_key)
+            # 官方时段单价（元 / 百万 tokens）：早上 07:20 属空闲时段
+            now_h = now.hour
+            is_peak = (now.weekday() < 5) and ((9 <= now_h < 12) or (14 <= now_h < 18))
+            p_hit = 0.04 if is_peak else 0.02
+            p_in = 2.0 if is_peak else 1.0
+            p_out = 8.0 if is_peak else 4.0
+            miss_t = usage_sum["cacheMiss"] if usage_sum["cacheHit"] or usage_sum["cacheMiss"] else usage_sum["prompt"]
+            hit_t = usage_sum["cacheHit"]
+            est_cost = (hit_t / 1e6) * p_hit + (miss_t / 1e6) * p_in + (usage_sum["completion"] / 1e6) * p_out
+            actual_cost = round(bal_before - bal_after, 4) if (bal_before is not None and bal_after is not None) else None
+            token_stats = {
+                "model": model,
+                "promptTokens": usage_sum["prompt"],
+                "completionTokens": usage_sum["completion"],
+                "totalTokens": usage_sum["total"] or (usage_sum["prompt"] + usage_sum["completion"]),
+                "cacheHitTokens": hit_t,
+                "costEstimateCny": round(est_cost, 4),
+                "costActualCny": actual_cost,
+                "balanceAfterCny": round(bal_after, 2) if bal_after is not None else None,
+                "period": "高峰" if is_peak else "空闲"
+            }
             mode = "llm"
     except Exception as e:
         print("LLM deep read failed, fallback to RSS:", e)
@@ -577,6 +610,8 @@ def main():
         "stats": {"intlCount": sum(1 for i in items_out if i["region"] == "intl"), "cnCount": sum(1 for i in items_out if i["region"] == "cn"), "sourcesScanned": 23, "candidatesFound": artifact["stats"]["candidatesFound"]},
         "items": items_out
     }
+    if token_stats is not None:
+        out_doc["tokenStats"] = token_stats
     payload = json.dumps(out_doc, ensure_ascii=False, indent=2)
     data_dir = _pl.Path("data")
     (data_dir / "archive").mkdir(parents=True, exist_ok=True)

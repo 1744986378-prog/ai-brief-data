@@ -1,7 +1,7 @@
 name: Publish AI Brief Data
 on:
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "20 23 * * *"  # 每天北京时间 07:20 (UTC 23:20) 触发，预留排队时间，确保 08:00 前写完
   workflow_dispatch:
 
 permissions:

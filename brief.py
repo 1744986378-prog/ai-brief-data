@@ -495,7 +495,22 @@ def call_llm_batch(base_url, api_key, model, batch, region_label):
             "publishedAt": published,
             "relatedSources": c.get("relatedSources", [])[:2]
         })
-    return out
+    return out, usage_rec
+
+
+def get_balance_cny(api_key):
+    try:
+        req = urllib.request.Request("https://api.deepseek.com/user/balance", headers={"Authorization": "Bearer " + api_key, "User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            j = json.loads(r.read().decode("utf-8"))
+            arr = j.get("balance_infos") or []
+            for b in arr:
+                if b.get("currency") == "CNY":
+                    return float(b.get("total_balance"))
+            return float(arr[0]["total_balance"]) if arr else None
+    except Exception as e:
+        print("balance query failed:", e, flush=True)
+        return None
 
 
 def llm_deep_read(artifact, llm_cfg):

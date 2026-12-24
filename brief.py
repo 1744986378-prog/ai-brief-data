@@ -461,7 +461,7 @@ def call_llm_batch(base_url, api_key, model, batch, region_label):
     out = []
     for idx, c in enumerate(batch):
         j = arr[idx] if idx < len(arr) and isinstance(arr[idx], dict) else {}
-        published = c["published"].astimezone(TZ).strftime("%m-%d %H:%M") if isinstance(c.get("published"), dt.datetime) else ""
+        published = c.get("publishedAt", "")
         out.append({
             "id": hashlib.md5((c["sourceUrl"] + c["title"]).encode("utf-8")).hexdigest()[:12],
             "region": c["region"],

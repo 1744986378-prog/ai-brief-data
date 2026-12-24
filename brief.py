@@ -476,7 +476,7 @@ def call_llm_batch(base_url, api_key, model, batch, region_label):
     rb = txt.rfind("]")
     if lb >= 0 and rb > lb:
         txt = txt[lb:rb + 1]
-    arr = json.loads(txt)
+    arr = json.loads(txt, strict=False)
     out = []
     for idx, c in enumerate(batch):
         j = arr[idx] if idx < len(arr) and isinstance(arr[idx], dict) else {}

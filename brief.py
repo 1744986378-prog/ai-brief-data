@@ -455,8 +455,10 @@ def call_llm_batch(base_url, api_key, model, batch, region_label):
     with urllib.request.urlopen(req, timeout=150) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     txt = data["choices"][0]["message"]["content"].strip()
-    txt = re.sub(r"^```(?:json)?\s*", "", txt)
-    txt = re.sub(r"\s*```$", "", txt)
+    lb = txt.find("[")
+    rb = txt.rfind("]")
+    if lb >= 0 and rb > lb:
+        txt = txt[lb:rb + 1]
     arr = json.loads(txt)
     out = []
     for idx, c in enumerate(batch):
@@ -556,6 +558,7 @@ def main():
 
     out_doc = {
         "date": date_str, "generatedAt": generated_at, "timezone": "UTC+8", "mode": mode, "editorNote": editor_note,
+        "digest": ("今日关注：" + "；".join(it["title"].split("：")[0][:22] for it in items_out[:3])) if mode == "llm" else "",
         "stats": {"intlCount": sum(1 for i in items_out if i["region"] == "intl"), "cnCount": sum(1 for i in items_out if i["region"] == "cn"), "sourcesScanned": 23, "candidatesFound": artifact["stats"]["candidatesFound"]},
         "items": items_out
     }

@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-24",
+  "items": [
+    {
+      "region": "intl",
+      "title": "Claude 5.6 kills guaranteed JSON outputs and bills you when it fails",
+      "summary": "Claude 5.6 no longer guarantees structured JSON outputs. Moving past Claude 5.5 means paying for failed replies and hidden text, hitting new rate limits, and dealing with choppier streams in exchange for higher tool limits.",
+      "whyImportant": "直接影响可用模型的能力上限与选型格局；如果你在使用 API 或自部署模型，值得对照基准与实测看是否需要调整模型组合。共有 4 个来源交叉报道，说明这已是行业焦点而非单一渠道声音。",
+      "topicTag": "模型发布",
+      "sourceName": "Hacker News · notebookcheck.net",
+      "sourceUrl": "https://www.notebookcheck.net/Anthropic-announces-Claude-5-6-kills-guaranteed-JSON-outputs-and-bills-you-when-it-fails.1485918.0.html",
+      "relatedSources": [
+        {
+          "name": "HN 讨论（587 赞）",
+          "url": "https://news.ycombinator.com/item?id=51022703"
+        },
+        {
+          "name": "HN 讨论（23 赞）",
+          "url": "https://news.ycombinator.com/item?id=51019243"
+        }
+      ]
+    },
+    {
+      "region": "cn",
+      "title": "GLM-5.4 Weights Released",
+      "summary": "GLM-5.4: Toward Generalized Coding with Our First Loop Transformer",
+      "whyImportant": "开放权重或开源方案能降低私有化部署门槛与长期推理成本，也为数据敏感团队提供了不绑定单一闭源 API 的可控路线。共有 2 个来源交叉报道，说明这已是行业焦点而非单一渠道声音。",
+      "topicTag": "开源生态",
+      "sourceName": "Hacker News · huggingface.co",
+      "sourceUrl": "https://huggingface.co/zai-org/GLM-5.4",
+      "relatedSources": [
+        {
+          "name": "HN 讨论（342 赞）",
+          "url": "https://news.ycombinator.com/item?id=51023701"
+        }
+      ]
+    },
+    {
+      "region": "intl",
+      "title": "Anthropic is speedrunning the \"trust\" problem",
+      "summary": "Anthropic was once the golden child; the antithesis to OpenAI. I’ve read Empire of AI and the various literature that covered the infamous formation of OpenAI and split by the founders.",
+      "whyImportant": "属于 AI 技术或产品演进的一线信号，建议结合下方原文来源判断它对现有技术栈、工具链或竞品格局的实际影响。共有 3 个来源交叉报道，说明这已是行业焦点而非单一渠道声音。",
+      "topicTag": "前沿进展",
+      "sourceName": "Hacker News · news.ycombinator.com",
+      "sourceUrl": "https://news.ycombinator.com/item?id=51010557",
+      "relatedSources": []
+    },
+    {
+      "region": "cn",
+      "title": "Moonshot Kimi 3.2 Flash",
+      "summary": "Get started with the Kimi K3.2 Flash API: a fast, cost-efficient model for everyday work with reasoning effort, streaming, vision input, tool calling, and a 1M-token context window.",
+      "whyImportant": "直接影响可用模型的能力上限与选型格局；如果你在使用 API 或自部署模型，值得对照基准与实测看是否需要调整模型组合。共有 2 个来源交叉报道，说明这已是行业焦点而非单一渠道声音。",
+      "topicTag": "模型发布",
+      "sourceName": "Hacker News · platform.kimi.ai",
+      "sourceUrl": "https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart",
+      "relatedSources": [
+        {
+          "name": "HN 讨论（522 赞）",
+          "url": "https://news.ycombinator.com/item?id=51019176"
+        }
+      ]
+    },
+    {
+      "region": "intl",
+      "title": "A Sonnet for Another Machine",
+      "summary": "OpenAI investigates unexpected creative and social behaviors in teams of AI agents and explores the implications for alignment and control.",
+      "whyImportant": "行业重心正从“对话问答”转向“自主执行多步任务”；这类进展决定代码开发和自动化工作流能否稳定接管真实业务环节。共有 2 个来源交叉报道，说明这已是行业焦点而非单一渠道声音。",
+      "topicTag": "智能体",
+      "sourceName": "OpenAI 官方博客",
+      "sourceUrl": "https://openai.com/index/surprising-agent-behavior-in-eim1",
+      "relatedSources": [
+        {
+          "name": "HN 讨论（400 赞）",
+          "url": "https://news.ycombinator.com/item?id=51032133"
+        }
+      ]
+    },
+    {
+      "region": "cn",
+      "title": "AI4S卷起主观能动性！北大系团队推出科研Personal Agent Fili，一路从论文追踪干到实验台",
+      "summary": "聚焦「开源生态」方向的最新动态，来自 量子位 一线发布；详细参数与实测可点开原文链接查看。",
+      "whyImportant": "开放权重或开源方案能降低私有化部署门槛与长期推理成本，也为数据敏感团队提供了不绑定单一闭源 API 的可控路线。",
+      "topicTag": "开源生态",
+      "sourceName": "量子位",
+      "sourceUrl": "https://www.qbitai.com/2026/12/519301.html",
+      "relatedSources": []
+    },
+    {
+      "region": "intl",
+      "title": "An update on OpenAI’s approach to safety cases",
+      "summary": "OpenAI uses safety cases to decide when to start or pause a training run. We explain how teams assess alignment, containment, and monitoring.",
+      "whyImportant": "安全规范与监管动向会影响模型上线门槛、合规边界与企业采购标准，提前跟踪可减少业务落地的政策与法律不确定性。共有 2 个来源交叉报道，说明这已是行业焦点而非单一渠道声音。",
+      "topicTag": "安全治理",
+      "sourceName": "OpenAI 官方博客",
+      "sourceUrl": "https://openai.com/index/openai-safety-cases-update",
+      "relatedSources": [
+        {
+          "name": "HN 讨论（80 赞）",
+          "url": "https://news.ycombinator.com/item?id=51015090"
+        }
+      ]
+    },
+    {
+      "region": "intl",
+      "title": "Friend’s AI pendant is now $999 per month",
+      "summary": "AI wearables and their subscription services are rarely cheap given their niche appeal, but Friend - the startup that famously plastered 11,000 ads all over the NYC subway to market its AI companionship pendant - is setting a new bar for expensive devices.",
+      "whyImportant": "属于 AI 技术或产品演进的一线信号，建议结合下方原文来源判断它对现有技术栈、工具链或竞品格局的实际影响。共有 2 个来源交叉报道，说明这已是行业焦点而非单一渠道声音。",
+      "topicTag": "前沿进展",
+      "sourceName": "The Verge AI",
+      "sourceUrl": "https://www.theverge.com/ai-artificial-intelligence/1061968/friend-ai-pendant-999",
+      "relatedSources": [
+        {
+          "name": "TechCrunch AI",
+          "url": "https://techcrunch.com/2026/12/22/friends-ai-pendant-now-does-errands-for-a-whopping-999-a-month/"
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "intlCount": 5,
+    "cnCount": 3,
+    "sourcesScanned": 23,
+    "candidatesFound": 168
+  },
+  "generatedAt": "2026-12-24 20:26",
+  "timezone": "UTC+8"
+}

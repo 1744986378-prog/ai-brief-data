@@ -298,6 +298,8 @@ def score_item(c, now_utc, related_count):
     s += min(2.0, hits * 0.35)
     if re.match(r"^show hn:", c["title"], re.I):
         s -= 0.4
+    if "news.ycombinator.com/item" in c.get("sourceUrl", ""):
+        s -= 4.0
     return s
 
 
@@ -409,20 +411,33 @@ def build_artifact(params):
 
 def extract_article_text(url):
     try:
-        raw = fetch_bytes(url, timeout=10, max_bytes=2_000_000).decode("utf-8", "ignore")
-        raw = re.sub(r"(?is)<(script|style|nav|footer|header|aside|noscript)\b.*?>.*?</\1>", " ", raw)
-        paras = re.findall(r"(?is)<p\b[^>]*>(.*?)</p>", raw)
-        clean = []
-        total = 0
-        for p in paras:
+        raw = fetch_bytes(url, timeout=10, max_bytes=2_500_000).decode("utf-8", "ignore")
+        # 优先读结构化数据 articleBody（新闻站最完整的正文）
+        for m in re.finditer(r"(?is)<script[^>]+application/ld\+json[^>]*>(.*?)</script>", raw):
+            try:
+                ld = json.loads(m.group(1).strip())
+                items = ld if isinstance(ld, list) else [ld]
+                for it in items:
+                    if isinstance(it, dict):
+                        body = it.get("articleBody") or (it.get("@graph") and next((g.get("articleBody") for g in it["@graph"] if isinstance(g, dict) and g.get("articleBody")), None))
+                        if body and len(body) > 400:
+                            return clean_html_text(body)[:3800]
+            except Exception:
+                pass
+        # 无 articleBody 时抓正文段落与列表项
+        raw2 = re.sub(r"(?is)<(script|style|nav|footer|header|aside|noscript)\b.*?>.*?</\1>", " ", raw)
+        parts = re.findall(r"(?is)<(?:p|li)\b[^>]*>(.*?)</(?:p|li)>", raw2)
+        clean, seen, total = [], set(), 0
+        for p in parts:
             t = clean_html_text(p)
-            if len(t) >= 45 and t not in clean:
+            if len(t) >= 45 and t not in seen and not re.match(r"^(登录|注册|首页|下一页|上一页|目录)", t):
+                seen.add(t)
                 clean.append(t)
                 total += len(t)
-                if total > 3200:
+                if total > 3400:
                     break
         out = "\n".join(clean)
-        return out[:3500] if len(out) >= 200 else ""
+        return out[:3800] if len(out) >= 180 else ""
     except Exception:
         return ""
 
@@ -436,7 +451,7 @@ def call_llm_batch(base_url, api_key, model, batch, region_label):
         "你是一位资深中文科技编辑，写给懂技术的读者看。下面是你已经读完原文的新闻素材，请用你自己的话、像给人讲故事一样重新讲清楚。"
         "硬性要求：1) 所有字段一律用自然中文撰写（专业名词和型号如 GPT-6.3、JSON、API 可保留英文，国内新闻严禁整段英文）；"
         "2) 严禁套用模板句式，每条开头和表达风格都要有变化；3) 必须写出原文里的具体数字、机制或细节，不能只复述标题；"
-        "4) 严格返回 JSON 数组，顺序和输入一致，不要任何多余文字或代码围栏。每条字段为："
+        "4) 只能陈述 articleText 中明确写到的事实，绝对禁止猜测参数、功能开关或价格；若 articleText 只是 FAQ 标题或导航目录而信息不足，summary 和 detail 如实说明原文公开信息有限，只写确定的内容（例如 FAQ 问句不代表答案）。5) 严格返回 JSON 数组，顺序和输入一致，不要任何多余文字或代码围栏。每条字段为："
         "title（有信息量的中文新闻标题，20-32字）、topicTag（2-5字标签）、summary（速览摘要：1-2句大白话讲清核心事实，50-90字，单独看就能明白）、"
         "detail（详细讲述：2段文字用\n\n分隔，共200-350字，讲清来龙去脉和关键细节数据）、whyImportant（为什么重要：2-3句针对开发者或行业的具体判断，80-160字，禁用通用套话）。"
     )
@@ -558,7 +573,7 @@ def main():
 
     out_doc = {
         "date": date_str, "generatedAt": generated_at, "timezone": "UTC+8", "mode": mode, "editorNote": editor_note,
-        "digest": ("今日关注：" + "；".join(it["title"].split("：")[0][:22] for it in items_out[:3])) if mode == "llm" else "",
+        "digest": ("今日关注：" + "；".join(it["title"].split("：")[0] for it in items_out[:2])) if mode == "llm" else "",
         "stats": {"intlCount": sum(1 for i in items_out if i["region"] == "intl"), "cnCount": sum(1 for i in items_out if i["region"] == "cn"), "sourcesScanned": 23, "candidatesFound": artifact["stats"]["candidatesFound"]},
         "items": items_out
     }

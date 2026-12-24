@@ -1,0 +1,8 @@
+{
+  "versionCode": 6,
+  "versionName": "2.4",
+  "sha256": "8767953ba862842a125522ccd39a780a30c946b13477e086420be1cfe01aa4a8",
+  "sizeBytes": 2877997,
+  "apkPath": "app/ai-brief.apk",
+  "notes": "支持打开 App 自动检查新版本：联网发现新版后自动后台下载，下好后弹窗一键覆盖安装（首次会提示允许安装未知应用权限）。"
+}

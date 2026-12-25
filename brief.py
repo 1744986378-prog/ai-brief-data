@@ -372,6 +372,16 @@ def build_artifact(params):
     intl_pool = sorted([c["rep"] for c in clusters if c["rep"]["region"] == "intl"], key=lambda x: x["score"], reverse=True)
     cn_pool = sorted([c["rep"] for c in clusters if c["rep"]["region"] == "cn"], key=lambda x: x["score"], reverse=True)
 
+    ex_urls = set(params.get("excludeUrls", set()))
+    ex_titles = set(params.get("excludeTitles", set()))
+    if ex_urls or ex_titles:
+        def _keep(c):
+            u = c["sourceUrl"].rstrip("/")
+            t_norm = re.sub(r"\W+", "", c["title"].lower())
+            return u not in ex_urls and t_norm not in ex_titles
+        intl_pool = [c for c in intl_pool if _keep(c)]
+        cn_pool = [c for c in cn_pool if _keep(c)]
+
     def pick_diverse(pool, target, hn_cap, src_cap=2):
         picked, src_cnt, hn_used = [], {}, 0
         for c in pool:
@@ -387,7 +397,7 @@ def build_artifact(params):
                 break
         return picked
 
-    ci, cc = pick_diverse(intl_pool, intl_count, 2), pick_diverse(cn_pool, cn_count, 2)
+    ci, cc = pick_diverse(intl_pool, intl_count, 3), pick_diverse(cn_pool, cn_count, 2)
     deficit = (intl_count - len(ci)) + (cn_count - len(cc))
     if deficit > 0:
         ci.extend([x for x in intl_pool if x not in ci and x not in cc][:deficit])
@@ -542,16 +552,88 @@ def now_utc_or_none():
     return None
 
 
+def write_schedule_file(data_dir, now, anchor_str, interval, today_ready, intl_c, cn_c):
+    import datetime as _dt
+    today_d = now.date()
+    anchor_d = _dt.date.fromisoformat(anchor_str)
+    r = (today_d - anchor_d).days % interval
+    next_upcoming = today_d if r == 0 else (today_d + dt.timedelta(days=interval - r))
+    next_after_today = today_d + dt.timedelta(days=(interval if r == 0 else interval - r))
+    next_d = next_after_today if today_ready else next_upcoming
+    data_dir.mkdir(parents=True, exist_ok=True)
+    sched_doc = {
+        "intervalDays": interval,
+        "anchorDate": anchor_str,
+        "updatedAt": now.strftime("%Y-%m-%d %H:%M"),
+        "nextIssueDate": next_d.isoformat(),
+        "itemsTarget": intl_c + cn_c
+    }
+    (data_dir / "schedule.json").write_text(json.dumps(sched_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    return next_d.isoformat()
+
+
+def collect_recent_excludes(data_dir):
+    ex_urls, ex_titles = set(), set()
+    arch = data_dir / "archive"
+    if not arch.exists():
+        return ex_urls, ex_titles
+    files = sorted(arch.glob("*.json"), reverse=True)[:12]
+    for f in files:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            for it in d.get("items", []):
+                u = (it.get("sourceUrl") or "").rstrip("/")
+                if u:
+                    ex_urls.add(u)
+                for t in (it.get("title"), it.get("originalTitle")):
+                    if t:
+                        norm = re.sub(r"\W+", "", t.lower())
+                        if len(norm) >= 8:
+                            ex_titles.add(norm)
+        except Exception:
+            pass
+    return ex_urls, ex_titles
+
+
 def main():
     import pathlib as _pl
+    import datetime as _dt
     now = dt.datetime.now(TZ)
     date_str = now.strftime("%Y-%m-%d")
     generated_at = now.strftime("%Y-%m-%d %H:%M")
     cfg_p = _pl.Path("config.json")
     llm_cfg = json.loads(cfg_p.read_text(encoding="utf-8")) if cfg_p.exists() else {}
-    intl_c = int(llm_cfg.get("intlCount", 5))
-    cn_c = int(llm_cfg.get("cnCount", 4))
-    artifact = build_artifact({"intlCount": intl_c, "cnCount": cn_c, "hoursWindow": int(llm_cfg.get("hoursWindow", 72))})
+    intl_c = int(llm_cfg.get("intlCount", 7))
+    cn_c = int(llm_cfg.get("cnCount", 5))
+    interval = max(1, int(llm_cfg.get("intervalDays", 3)))
+    anchor_str = str(llm_cfg.get("anchorDate", "2026-12-25"))
+    anchor_d = _dt.date.fromisoformat(anchor_str)
+    today_d = now.date()
+    is_issue_day = ((today_d - anchor_d).days % interval == 0)
+    force = os.environ.get("FORCE_RUN", "").strip().lower() in ("true", "1", "yes")
+
+    data_dir = _pl.Path("data")
+    latest_p = data_dir / "latest.json"
+    existing = json.loads(latest_p.read_text(encoding="utf-8")) if latest_p.exists() else {}
+    today_ready = (existing.get("date") == date_str and existing.get("mode") == "llm")
+
+    # Always refresh schedule.json (tiny file, zero LLM cost) so phone knows cadence & next date
+    write_schedule_file(data_dir, now, anchor_str, interval, today_ready, intl_c, cn_c)
+
+    if not force and not is_issue_day:
+        next_d = write_schedule_file(data_dir, now, anchor_str, interval, today_ready, intl_c, cn_c)
+        print(f"Skip (not an issue day): today={date_str}, anchor={anchor_str}, interval={interval}d, nextIssueDate={next_d}. Zero LLM calls.")
+        return
+
+    if not force and today_ready:
+        next_d = write_schedule_file(data_dir, now, anchor_str, interval, True, intl_c, cn_c)
+        print(f"Skip (duplicate guard): today's llm issue already generated at {existing.get('generatedAt')}, skipping backup run to save tokens. Next issue: {next_d}.")
+        return
+
+    ex_urls, ex_titles = collect_recent_excludes(data_dir)
+    print(f"Building {intl_c + cn_c}-item 3-day issue; excluding {len(ex_urls)} previously reported URLs/titles...")
+
+    artifact = build_artifact({"intlCount": intl_c, "cnCount": cn_c, "hoursWindow": int(llm_cfg.get("hoursWindow", 90)), "excludeUrls": ex_urls, "excludeTitles": ex_titles})
     mode = "rss"
     token_stats = None
     items_out = []
@@ -581,7 +663,6 @@ def main():
                 for k in usage_sum:
                     usage_sum[k] += u2.get(k, 0)
             bal_after = get_balance_cny(api_key)
-            # 官方时段单价（元 / 百万 tokens）：早上 07:20 属空闲时段
             now_h = now.hour
             is_peak = (now.weekday() < 5) and ((9 <= now_h < 12) or (14 <= now_h < 18))
             p_hit = 0.04 if is_peak else 0.02
@@ -617,20 +698,22 @@ def main():
                 "whyImportant": it["whyImportant"], "sourceName": it["sourceName"],
                 "sourceUrl": it["sourceUrl"], "publishedAt": it.get("publishedAt", ""), "relatedSources": it.get("relatedSources", [])[:2]
             })
-    editor_note = "AI 精读版 · 已读原文全文后撰写" if mode == "llm" else "基础简版（未配置模型 LLM_API_KEY）"
+    editor_note = "AI 精读版 · 3天一期 · 已读原文全文后撰写" if mode == "llm" else "基础简版"
+    next_issue_after = write_schedule_file(data_dir, now, anchor_str, interval, mode == "llm", intl_c, cn_c)
 
     out_doc = {
         "date": date_str, "generatedAt": generated_at, "timezone": "UTC+8", "mode": mode, "editorNote": editor_note,
-        "digest": ("今日关注：" + "；".join(it["title"].split("：")[0] for it in items_out[:2])) if mode == "llm" else "",
+        "intervalDays": interval, "nextIssueDate": next_issue_after,
+        "digest": ("本期关注：" + "；".join(it["title"].split("：")[0] for it in items_out[:3])) if mode == "llm" else "",
         "stats": {"intlCount": sum(1 for i in items_out if i["region"] == "intl"), "cnCount": sum(1 for i in items_out if i["region"] == "cn"), "sourcesScanned": 23, "candidatesFound": artifact["stats"]["candidatesFound"]},
         "items": items_out
     }
     if token_stats is not None:
         out_doc["tokenStats"] = token_stats
     payload = json.dumps(out_doc, ensure_ascii=False, indent=2)
-    data_dir = _pl.Path("data")
-    (data_dir / "archive").mkdir(parents=True, exist_ok=True)
+    data_dir.mkdir(parents=True, exist_ok=True)
     (data_dir / "latest.json").write_text(payload, encoding="utf-8")
+    (data_dir / "archive").mkdir(parents=True, exist_ok=True)
     (data_dir / "archive" / f"{date_str}.json").write_text(payload, encoding="utf-8")
     hist_file = data_dir / "history.json"
     hist = json.loads(hist_file.read_text(encoding="utf-8")) if hist_file.exists() else []
@@ -638,7 +721,7 @@ def main():
     hist.insert(0, {"date": date_str, "generatedAt": generated_at, "count": len(items_out), "stats": out_doc["stats"]})
     hist = hist[:60]
     hist_file.write_text(json.dumps(hist, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("Published mode=", mode, "items=", len(items_out))
+    print(f"Published mode={mode} items={len(items_out)} nextIssue={next_issue_after}")
 
 
 if __name__ == "__main__":

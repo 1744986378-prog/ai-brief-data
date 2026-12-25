@@ -1,8 +1,8 @@
 {
-  "versionCode": 9,
-  "versionName": "2.7",
-  "sha256": "3b08407d975fbd727d5faaaff7d39dd8597e8bd3dd8e72e12314b400121557fb",
-  "sizeBytes": 4103858,
+  "versionCode": 10,
+  "versionName": "2.8",
+  "sha256": "78dffa88c914660c282731c27b695aa983b3cc68275717f09ae8e02024852912",
+  "sizeBytes": 5376913,
   "apkPath": "app/ai-brief.apk",
-  "notes": "新增「一键刷新桌面图标」：自动把 B 款月之暗面新图标通过系统接口放置到桌面，绕过桌面旧图标缓存。更新后首次打开会自动弹出提示，也可在设置中随时点击「刷新桌面图标」。"
+  "notes": "根治桌面图标不更新：彻底清除工程与远端仓库中所有遗留的 ic_launcher 矢量/自适应 XML 冲突文件，改用全新资源名 ic_launcher_kimi 的标准多分辨率满铺方图（符合小米官方图标规范），桌面缓存不会命中旧资源。同时移除了开屏自动弹出的图标刷新提示框。"
 }

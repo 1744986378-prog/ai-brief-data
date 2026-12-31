@@ -1,7 +1,8 @@
 {
-  "intervalDays": 3,
-  "anchorDate": "2026-12-25",
-  "updatedAt": "2026-12-31 11:44",
-  "nextIssueDate": "2027-01-03",
-  "itemsTarget": 12
+  "intervalDays": 36500,
+  "anchorDate": "2099-12-31",
+  "updatedAt": "2026-12-31 19:40 (paused)",
+  "nextIssueDate": "2099-12-31",
+  "itemsTarget": 12,
+  "paused": true
 }
